@@ -1,0 +1,1636 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mi Escritorio</title>
+<style>
+/* ── RESET ─────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: #0d1117;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── DESKTOP (scrollable icon layer) ───────────────────── */
+#desktop {
+  position: fixed;
+  inset: 0 0 48px 0;
+  overflow: auto;
+  background: linear-gradient(135deg, #0d1117 0%, #161b22 50%, #1a2535 100%);
+}
+/* virtual canvas — define el área scrollable */
+#canvas {
+  position: relative;
+  width: 3000px;
+  height: 2200px;
+  min-width: 100%;
+  min-height: 100%;
+}
+
+/* ── WINDOW LAYER (no scrollea, cubre el viewport) ──────── */
+#win-layer {
+  position: fixed;
+  inset: 0 0 48px 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
+}
+
+/* ── FOLDER ICONS ───────────────────────────────────────── */
+.folder-icon {
+  position: absolute;
+  width: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 4px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.folder-icon:hover  { background: rgba(255,255,255,.10); }
+.folder-icon.sel    { background: rgba(99,179,255,.20); outline: 1px solid rgba(99,179,255,.4); }
+.folder-icon svg    { width: 52px; height: 52px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.45)); }
+.folder-icon .flabel {
+  color: #e6edf3;
+  font-size: 11px;
+  text-align: center;
+  text-shadow: 0 1px 4px rgba(0,0,0,.9);
+  word-break: break-word;
+  max-width: 80px;
+  line-height: 1.3;
+}
+
+/* ── WINDOWS ────────────────────────────────────────────── */
+.window {
+  position: absolute;
+  min-width: 280px;
+  min-height: 180px;
+  background: #161b22;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.08);
+  box-shadow: 0 20px 60px rgba(0,0,0,.6);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  pointer-events: auto;
+}
+.window.focused {
+  border-color: rgba(255,255,255,.15);
+  box-shadow: 0 28px 80px rgba(0,0,0,.7), 0 0 0 1px rgba(99,179,255,.15);
+}
+.window.maximized {
+  border-radius: 0 !important;
+  top: 0 !important; left: 0 !important;
+  width: 100% !important; height: 100% !important;
+  border: none !important;
+}
+
+/* titlebar */
+.win-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  height: 40px;
+  background: rgba(255,255,255,.04);
+  border-bottom: 1px solid rgba(255,255,255,.06);
+  cursor: move;
+  flex-shrink: 0;
+}
+.win-icon   { font-size: 15px; flex-shrink: 0; }
+.win-title  {
+  flex: 1; color: rgba(230,237,243,.9); font-size: 12.5px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.win-controls { display: flex; gap: 6px; flex-shrink: 0; }
+.wbtn {
+  width: 26px; height: 26px; border: none; border-radius: 6px;
+  cursor: pointer; font-size: 13px; display: flex;
+  align-items: center; justify-content: center; transition: filter .15s;
+}
+.wbtn:hover { filter: brightness(1.35); }
+.wbtn-min  { background: rgba(255,189,46,.25);  color: #ffbd2e; }
+.wbtn-max  { background: rgba(40,200,64,.25);   color: #28c840; }
+.wbtn-cls  { background: rgba(255,95,87,.25);   color: #ff5f57; }
+
+/* body */
+.win-body {
+  flex: 1; overflow: hidden; position: relative;
+  display: flex; flex-direction: column;
+}
+.win-body iframe {
+  width: 100%; height: 100%; border: none; display: block;
+}
+
+/* resize grip */
+.win-resize {
+  position: absolute; bottom: 0; right: 0;
+  width: 18px; height: 18px; cursor: se-resize;
+  background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.15) 50%);
+  border-radius: 0 0 12px 0;
+}
+.window.maximized .win-resize { display: none; }
+
+/* ── FOLDER WINDOW CONTENT ──────────────────────────────── */
+.folder-body {
+  padding: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-content: flex-start;
+  height: 100%;
+  overflow-y: auto;
+}
+.link-item {
+  width: 80px; display: flex; flex-direction: column;
+  align-items: center; gap: 5px; padding: 8px 4px;
+  border-radius: 9px; cursor: pointer; transition: background .15s;
+}
+.link-item:hover  { background: rgba(255,255,255,.08); }
+.link-icon {
+  width: 42px; height: 42px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+}
+.link-label {
+  color: rgba(230,237,243,.85); font-size: 11px;
+  text-align: center; word-break: break-word;
+  max-width: 76px; line-height: 1.3;
+}
+.add-link {
+  width: 80px; height: 80px;
+  border: 2px dashed rgba(255,255,255,.18);
+  border-radius: 10px; display: flex;
+  flex-direction: column; align-items: center;
+  justify-content: center; gap: 3px;
+  cursor: pointer; color: rgba(255,255,255,.35);
+  transition: all .15s;
+}
+.add-link:hover {
+  border-color: rgba(99,179,255,.6);
+  color: rgba(99,179,255,.8);
+  background: rgba(99,179,255,.06);
+}
+.add-link .plus { font-size: 22px; line-height: 1; }
+.add-link .addlbl { font-size: 10px; }
+
+/* iframe error */
+.iframe-err {
+  position: absolute; inset: 0; display: flex;
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; color: rgba(255,255,255,.45); font-size: 13px; padding: 20px; text-align: center;
+}
+.iframe-err .err-icon { font-size: 36px; }
+.iframe-loading {
+  position: absolute; inset: 0; display: flex;
+  align-items: center; justify-content: center;
+  background: #161b22; color: rgba(255,255,255,.4); font-size: 13px; gap: 10px;
+}
+.spinner {
+  width: 20px; height: 20px;
+  border: 2px solid rgba(255,255,255,.15);
+  border-top-color: #63b3ff;
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── NOTEBOOK TABS ──────────────────────────────────────── */
+.notebook-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 10px 0;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  align-items: center;
+  flex-shrink: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.notebook-tab {
+  padding: 8px 12px;
+  background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.1);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  color: rgba(230,237,243,.6);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all .15s;
+}
+.notebook-tab:hover {
+  background: rgba(255,255,255,.08);
+  color: rgba(230,237,243,.8);
+}
+.notebook-tab.active {
+  background: rgba(99,179,255,.15);
+  border-color: rgba(99,179,255,.4);
+  color: #63b3ff;
+  border-bottom-color: #161b22;
+}
+.notebook-tab-close {
+  margin-left: 6px;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity .15s;
+}
+.notebook-tab-close:hover { opacity: 1; color: #ff5f57; }
+.notebook-add-tab {
+  padding: 6px 10px;
+  background: transparent;
+  border: 1px dashed rgba(255,255,255,.2);
+  border-radius: 6px;
+  color: rgba(255,255,255,.4);
+  font-size: 18px;
+  cursor: pointer;
+  transition: all .15s;
+  line-height: 1;
+}
+.notebook-add-tab:hover {
+  border-color: rgba(99,179,255,.6);
+  color: rgba(99,179,255,.8);
+  background: rgba(99,179,255,.06);
+}
+
+/* ── SHIMEJI MASCOT CONTAINER ─────── */
+#shimeji {
+  position: fixed;
+  width: 12em;
+  height: 12em;
+  pointer-events: auto;
+  z-index: 95000; /* Sobre la barra de tareas */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  transform-origin: bottom center;
+}
+#shimeji:active { cursor: grabbing; }
+
+/* ── BASE HAMSTER (Beige) ───────────────────────────────── */
+.wheel-and-hamster {
+  --dur: 1s;
+  position: relative;
+  width: 100%; height: 100%;
+  font-size: 10px;
+}
+.wheel, .hamster, .hamster div, .spoke { position: absolute; }
+.wheel, .spoke { border-radius: 50%; top: 0; left: 0; width: 100%; height: 100%; }
+
+/* Rueda más pequeña y geometría de radios exacta (Achicado de 0.85 a 0.75) */
+.wheel, .spoke {
+  transform: scale(0.75); 
+}
+.wheel {
+  background: radial-gradient(100% 100% at center,hsla(0,0%,60%,0) 47.8%,hsl(0,0%,60%) 48%);
+  z-index: 2;
+  transition: opacity 0.3s;
+}
+
+/* Rediseño geométrico de radios: Empiezan al 1% del centro y mueren al 48% (radio perímetro) */
+.spoke {
+  animation: spoke var(--dur) linear infinite;
+  background: 
+    radial-gradient(100% 100% at center,hsl(0,0%,60%) 1%,hsla(0,0%,60%,0) 1.5%), /* Punto central */
+    linear-gradient(hsla(0,0%,55%,0) 46.9%,hsl(0,0%,65%) 47% 52.9%,hsla(0,0%,65%,0) 53%) 50% 50% / 47% 99% no-repeat; /* Radio exacto */
+}
+
+.hamster {
+  animation: hamster var(--dur) ease-in-out infinite;
+  top: 50%; left: calc(50% - 3.5em);
+  width: 7em; height: 3.75em;
+  transform: rotate(4deg) translate(-0.8em,1.85em);
+  transform-origin: 50% 0;
+  z-index: 1;
+  transition: transform 0.3s;
+}
+
+/* Colores Beige */
+.hamster__head {
+  animation: hamsterHead var(--dur) ease-in-out infinite;
+  background: hsl(35, 30%, 75%);
+  border-radius: 70% 30% 0 100% / 40% 25% 25% 60%;
+  box-shadow: 0 -0.25em 0 hsl(35, 30%, 85%) inset, 0.75em -1.55em 0 hsl(35, 30%, 95%) inset;
+  top: 0; left: -2em; width: 2.75em; height: 2.5em; transform-origin: 100% 50%;
+}
+.hamster__ear {
+  animation: hamsterEar var(--dur) ease-in-out infinite;
+  background: hsl(0, 20%, 85%);
+  border-radius: 50%;
+  box-shadow: -0.25em 0 hsl(35, 30%, 70%) inset;
+  top: -0.25em; right: -0.25em; width: 0.75em; height: 0.75em; transform-origin: 50% 75%;
+}
+.hamster__eye {
+  animation: hamsterEye var(--dur) linear infinite;
+  background-color: hsl(0,0%,10%); border-radius: 50%;
+  top: 0.375em; left: 1.25em; width: 0.5em; height: 0.5em;
+}
+.hamster__nose {
+  background: hsl(0, 50%, 80%);
+  border-radius: 35% 65% 85% 15% / 70% 50% 50% 30%;
+  top: 0.75em; left: 0; width: 0.2em; height: 0.25em;
+}
+.hamster__body {
+  animation: hamsterBody var(--dur) ease-in-out infinite;
+  background: hsl(35, 30%, 85%);
+  border-radius: 50% 30% 50% 30% / 15% 60% 40% 40%;
+  box-shadow: 0.1em 0.75em 0 hsl(35, 30%, 70%) inset, 0.15em -0.5em 0 hsl(35, 30%, 90%) inset;
+  top: 0.25em; left: 2em; width: 4.5em; height: 3em;
+  transform-origin: 17% 50%; transform-style: preserve-3d;
+}
+.hamster__limb--fr, .hamster__limb--fl {
+  clip-path: polygon(0 0,100% 0,70% 80%,60% 100%,0% 100%,40% 80%);
+  top: 2em; left: 0.5em; width: 1em; height: 1.5em; transform-origin: 50% 0;
+}
+.hamster__limb--fr {
+  animation: hamsterFRLimb var(--dur) linear infinite;
+  background: linear-gradient(hsl(35, 30%, 80%) 80%,hsl(0, 20%, 75%) 80%);
+  transform: rotate(15deg) translateZ(-1px);
+}
+.hamster__limb--fl {
+  animation: hamsterFLLimb var(--dur) linear infinite;
+  background: linear-gradient(hsl(35, 30%, 90%) 80%,hsl(0, 20%, 85%) 80%);
+  transform: rotate(15deg);
+}
+.hamster__limb--br, .hamster__limb--bl {
+  border-radius: 0.75em 0.75em 0 0;
+  clip-path: polygon(0 0,100% 0,100% 30%,70% 90%,70% 100%,30% 100%,40% 90%,0% 30%);
+  top: 1em; left: 2.8em; width: 1.5em; height: 2.5em; transform-origin: 50% 30%;
+}
+.hamster__limb--br {
+  animation: hamsterBRLimb var(--dur) linear infinite;
+  background: linear-gradient(hsl(35, 30%, 80%) 90%,hsl(0, 20%, 75%) 90%);
+  transform: rotate(-25deg) translateZ(-1px);
+}
+.hamster__limb--bl {
+  animation: hamsterBLLimb var(--dur) linear infinite;
+  background: linear-gradient(hsl(35, 30%, 90%) 90%,hsl(0, 20%, 85%) 90%);
+  transform: rotate(-25deg);
+}
+.hamster__tail {
+  animation: hamsterTail var(--dur) linear infinite;
+  background: hsl(35, 30%, 85%);
+  border-radius: 0.25em 50% 50% 0.25em;
+  box-shadow: 0 -0.2em 0 hsl(35, 30%, 75%) inset;
+  top: 1.5em; right: -0.5em; width: 1em; height: 0.5em;
+  transform: rotate(30deg) translateZ(-1px); transform-origin: 0.25em 0.25em;
+}
+/* Animación original spoke para radios */
+@keyframes spoke { from { transform: rotate(0); } to { transform: rotate(-1turn); } }
+
+/* ── ANIMACIONES BASE DEL HAMSTER (¡El motor que faltaba!) ── */
+@keyframes hamster {
+  from, to { transform: rotate(4deg) translate(-0.8em,1.85em); }
+  50% { transform: rotate(0) translate(-0.8em,1.85em); }
+}
+
+@keyframes hamsterHead {
+  from, 25%, 50%, 75%, to { transform: rotate(0); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: rotate(8deg); }
+}
+
+@keyframes hamsterEye {
+  from, 90%, to { transform: scaleY(1); }
+  95% { transform: scaleY(0); }
+}
+
+@keyframes hamsterEar {
+  from, 25%, 50%, 75%, to { transform: rotate(0); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: rotate(12deg); }
+}
+
+@keyframes hamsterBody {
+  from, 25%, 50%, 75%, to { transform: rotate(0); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: rotate(-2deg); }
+}
+
+@keyframes hamsterFRLimb {
+  from, 25%, 50%, 75%, to { transform: rotate(50deg) translateZ(-1px); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: rotate(-30deg) translateZ(-1px); }
+}
+
+@keyframes hamsterFLLimb {
+  from, 25%, 50%, 75%, to { transform: rotate(-30deg); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: rotate(50deg); }
+}
+
+@keyframes hamsterBRLimb {
+  from, 25%, 50%, 75%, to { transform: rotate(-60deg) translateZ(-1px); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: rotate(20deg) translateZ(-1px); }
+}
+
+@keyframes hamsterBLLimb {
+  from, 25%, 50%, 75%, to { transform: rotate(20deg); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: rotate(-60deg); }
+}
+
+@keyframes hamsterTail {
+  from, 25%, 50%, 75%, to { transform: rotate(30deg) translateZ(-1px); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: rotate(10deg) translateZ(-1px); }
+}
+
+/* Animación de la rueda (esta sí la tenías, asegúrate de no duplicarla) */
+@keyframes spoke {
+  from { transform: rotate(0); }
+  to { transform: rotate(-1turn); }
+}
+
+/* ── ESTADOS ALTERNATIVOS ─────────────────────────────────── */
+.wheel-and-hamster.is-walking .wheel, .wheel-and-hamster.is-walking .spoke,
+.wheel-and-hamster.is-sleeping .wheel, .wheel-and-hamster.is-sleeping .spoke,
+.wheel-and-hamster.is-eating .wheel, .wheel-and-hamster.is-eating .spoke {
+  opacity: 0;
+}
+
+/* Caminar libre (AQUÍ ESTÁ LA MAGIA: Las patas mantienen su animación original, solo se mueve el cuerpo) */
+.wheel-and-hamster.is-walking .hamster {
+  animation: walkCycle 1.5s ease-in-out infinite;
+}
+@keyframes walkCycle {
+  0%, 100% { transform: rotate(0deg) translate(0em, 4em); }
+  50% { transform: rotate(0deg) translate(0em, 3.8em); }
+}
+
+/* Dormir + zzZ */
+.wheel-and-hamster.is-sleeping .hamster {
+  animation: none;
+  transform: rotate(0deg) translate(0em, 4.5em) scaleY(0.8);
+}
+.wheel-and-hamster.is-sleeping .hamster__eye {
+  animation: none;
+  transform: scaleY(0.1);
+}
+/* NOTA: Eliminé la regla que congelaba las patas aquí mediante 'animation: none' 
+   porque daba conflictos. Ahora se usa animation-play-state abajo. */
+.wheel-and-hamster.is-sleeping .hamster__head,
+.wheel-and-hamster.is-sleeping .hamster__body,
+.wheel-and-hamster.is-sleeping .hamster__ear,
+.wheel-and-hamster.is-sleeping .hamster__tail {
+  animation: none;
+}
+.wheel-and-hamster.is-sleeping .sleep-fx {
+  animation: floatZzz 2s ease-in-out infinite;
+}
+
+/* Comer (Postura RECTA y Fruta CERCA) */
+.wheel-and-hamster.is-eating .hamster {
+  animation: none;
+  transform: rotate(0deg) translate(-1em, 4.15em); 
+}
+.wheel-and-hamster.is-eating .hamster__head {
+  animation: eatHead 0.5s linear infinite;
+}
+@keyframes eatHead {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(5deg); }
+}
+
+/* AQUÍ SÍ CONGELAMOS LAS PATITAS SOLO AL DORMIR O COMER */
+.wheel-and-hamster.is-eating .hamster__limb--fr,
+.wheel-and-hamster.is-eating .hamster__limb--fl,
+.wheel-and-hamster.is-eating .hamster__limb--br,
+.wheel-and-hamster.is-eating .hamster__limb--bl,
+.wheel-and-hamster.is-sleeping .hamster__limb--fr,
+.wheel-and-hamster.is-sleeping .hamster__limb--fl,
+.wheel-and-hamster.is-sleeping .hamster__limb--br,
+.wheel-and-hamster.is-sleeping .hamster__limb--bl {
+  animation-play-state: paused !important;
+}
+
+/* ── Efectos de Emojis Corregidos ────────────────────────── */
+.emoji-fx {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 10;
+  transition: opacity 0.3s;
+}
+
+/* Fruta CERCA del hocico */
+.eat-fx {
+  top: 0.8em; 
+  left: -0.2em; 
+  font-size: 16px;
+  transform: rotate(0deg); 
+}
+.wheel-and-hamster.is-eating .eat-fx { opacity: 1; }
+
+/* zzZ al dormir */
+.sleep-fx {
+  top: -2em;
+  left: 1em;
+  color: #63b3ff;
+  font-size: 14px;
+  font-weight: bold;
+  font-family: 'Segoe UI', sans-serif;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+}
+.sleep-fx span { font-size: 10px; vertical-align: middle; }
+
+@keyframes floatZzz {
+  0% { transform: translateY(0) scale(0.8); opacity: 0; }
+  50% { opacity: 1; }
+  100% { transform: translateY(-1.5em) scale(1.2); opacity: 0; }
+}
+
+/* ── TASKBAR ────────────────────────────────────────────── */
+#taskbar {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  height: 48px;
+  background: rgba(10,14,20,.92);
+  backdrop-filter: blur(24px);
+  border-top: 1px solid rgba(255,255,255,.07);
+  display: flex; align-items: center;
+  padding: 0 8px; gap: 4px; z-index: 90000;
+}
+.tb-btn {
+  height: 36px; padding: 0 11px;
+  background: rgba(255,255,255,.07); border: none;
+  border-radius: 7px; color: rgba(230,237,243,.8);
+  font-size: 12px; cursor: pointer;
+  display: flex; align-items: center; gap: 6px;
+  max-width: 158px; overflow: hidden; white-space: nowrap;
+  transition: background .15s; flex-shrink: 0;
+}
+.tb-btn:hover  { background: rgba(255,255,255,.13); }
+.tb-btn.active { background: rgba(99,179,255,.2); border-bottom: 2px solid #63b3ff; }
+.tb-btn.minim  { opacity: .55; }
+.tb-lbl { overflow: hidden; text-overflow: ellipsis; }
+#tb-clock {
+  margin-left: auto; flex-shrink: 0;
+  color: rgba(230,237,243,.65); font-size: 12px; padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── CONTEXT MENU ───────────────────────────────────────── */
+.ctxmenu {
+  position: fixed;
+  background: rgba(22,27,34,.97);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 10px;
+  padding: 5px;
+  min-width: 175px;
+  box-shadow: 0 12px 48px rgba(0,0,0,.6);
+  z-index: 999990;
+  animation: ctxIn .1s ease;
+}
+@keyframes ctxIn {
+  from { opacity: 0; transform: scale(.93) translateY(-4px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+.ctx-item {
+  padding: 7px 11px; border-radius: 6px;
+  cursor: pointer; color: rgba(230,237,243,.85);
+  font-size: 13px; display: flex; align-items: center; gap: 8px;
+  transition: background .1s;
+}
+.ctx-item:hover { background: rgba(255,255,255,.09); }
+.ctx-item.danger { color: #ff6b6b; }
+.ctx-sep { height: 1px; background: rgba(255,255,255,.07); margin: 4px 0; }
+
+/* ── MODAL ──────────────────────────────────────────────── */
+.overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.65);
+  backdrop-filter: blur(5px);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 999999;
+  animation: fadeIn .15s ease;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.modal {
+  background: #161b22;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 16px; padding: 24px;
+  width: 390px; max-width: 92vw;
+  box-shadow: 0 30px 90px rgba(0,0,0,.7);
+  animation: modalIn .15s ease;
+}
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(-16px) scale(.96); }
+  to   { opacity: 1; transform: none; }
+}
+.modal h2 { color: #e6edf3; font-size: 15px; margin-bottom: 18px; }
+.fgroup { margin-bottom: 14px; }
+.fgroup label {
+  display: block; color: rgba(230,237,243,.5);
+  font-size: 11px; font-weight: 600; letter-spacing: .6px;
+  text-transform: uppercase; margin-bottom: 6px;
+}
+.fgroup input, .fgroup select {
+  width: 100%; padding: 9px 12px;
+  background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 8px; color: #e6edf3;
+  font-size: 13.5px; outline: none;
+  transition: border-color .15s, background .15s;
+}
+.fgroup input:focus, .fgroup select:focus {
+  border-color: rgba(99,179,255,.5);
+  background: rgba(255,255,255,.08);
+}
+.fgroup input::placeholder { color: rgba(255,255,255,.25); }
+.fgroup select option { background: #1e2533; }
+
+/* color picker */
+.cpicker { display: flex; gap: 7px; flex-wrap: wrap; }
+.cpick {
+  width: 30px; height: 30px; border-radius: 50%;
+  cursor: pointer; border: 3px solid transparent;
+  transition: transform .15s, border-color .15s;
+}
+.cpick:hover   { transform: scale(1.12); }
+.cpick.chosen  { border-color: #fff; transform: scale(1.15); }
+
+.modal-btns { display: flex; gap: 8px; margin-top: 18px; justify-content: flex-end; }
+.btn { padding: 8px 18px; border: none; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; transition: filter .15s; }
+.btn:hover { filter: brightness(1.2); }
+.btn-ok  { background: #1f6feb; color: #fff; }
+.btn-can { background: rgba(255,255,255,.08); color: rgba(230,237,243,.8); }
+
+/* scrollbar */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 3px; }
+
+</style>
+</head>
+<body>
+
+<div id="desktop">
+  <div id="canvas"></div>
+</div>
+<div id="win-layer"></div>
+
+<div id="shimeji">
+  <div class="wheel-and-hamster" id="mascot-container">
+    <div class="wheel"></div>
+    <div class="hamster">
+      <div class="hamster__body">
+        <div class="hamster__head">
+          <div class="hamster__ear"></div>
+          <div class="hamster__eye"></div>
+          <div class="hamster__nose"></div>
+          <div class="emoji-fx eat-fx" id="mascot-fruit">🍎</div>
+          <div class="emoji-fx sleep-fx">z<span>z</span>Z</div>
+        </div>
+        <div class="hamster__limb hamster__limb--fr"></div>
+        <div class="hamster__limb hamster__limb--fl"></div>
+        <div class="hamster__limb hamster__limb--br"></div>
+        <div class="hamster__limb hamster__limb--bl"></div>
+        <div class="hamster__tail"></div>
+      </div>
+    </div>
+    <div class="spoke"></div>
+  </div>
+</div>
+
+<div id="taskbar">
+  <span id="tb-clock"></span>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════
+let DB        = { folders: [], positions: {} };
+let WINS      = {};   // id → {el, minimized, savedState}
+let Z         = 100;
+let CTX_EL    = null;
+
+const COLORS = [
+  '#63b3ff','#f06292','#81c784','#ffb74d',
+  '#ba68c8','#4dd0e1','#ff8a65','#a5d6a7',
+  '#aaaaaa','#ffffff'
+];
+
+// ═══════════════════════════════════════════════════════════
+//  INIT (Usando localStorage)
+// ═══════════════════════════════════════════════════════════
+function init() {
+  // 1. Intentamos recuperar los datos de la memoria local del navegador
+  const savedData = localStorage.getItem('miEscritorioDB');
+  if (savedData) {
+    try { 
+      DB = JSON.parse(savedData); 
+    } catch(e) {
+      console.error('Error leyendo los datos guardados:', e);
+    }
+  }
+
+  // 2. Si no hay datos, creamos la estructura base
+  if (!DB.folders)   DB.folders   = [];
+  if (!DB.positions) DB.positions = {};
+  if (!DB.notes)     DB.notes     = { pages: [] };
+
+  // 3. Renderizamos la interfaz
+  renderDesktop();
+
+  // 4. Eventos globales
+  document.addEventListener('contextmenu', onCtxGlobal);
+  document.addEventListener('click',       closeCtx);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCtx(); });
+
+  // 5. Reloj y Shimeji
+  updateClock();
+  setInterval(updateClock, 10000);
+  setTimeout(initShimeji, 100);
+}
+
+function updateClock() {
+  const d = new Date();
+  const t = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+  const dt = d.toLocaleDateString('es', { day: '2-digit', month: '2-digit' });
+  document.getElementById('tb-clock').textContent = dt + '  ' + t;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RENDER DESKTOP (folder icons)
+// ═══════════════════════════════════════════════════════════
+function renderDesktop() {
+  const canvas = document.getElementById('canvas');
+  canvas.querySelectorAll('.folder-icon').forEach(e => e.remove());
+  DB.folders.forEach((f, i) => canvas.appendChild(makeFolderIcon(f, i)));
+}
+
+function makeFolderIcon(folder, idx) {
+  const el = document.createElement('div');
+  el.className = 'folder-icon';
+  el.dataset.fid = folder.id;
+
+  const pos = DB.positions[folder.id] || { x: 20 + Math.floor(idx / 8) * 92, y: 20 + (idx % 8) * 102 };
+  el.style.left = pos.x + 'px';
+  el.style.top  = pos.y + 'px';
+
+  const c = folder.color || COLORS[0];
+  el.innerHTML = `
+    <svg viewBox="0 0 52 44" xmlns="http://www.w3.org/2000/svg">
+      <path d="M4 10C4 8.3 5.3 7 7 7H19L23 12H45C46.7 12 48 13.3 48 15V37C48 38.7 46.7 40 45 40H7C5.3 40 4 38.7 4 37V10Z"
+            fill="${c}" opacity=".75"/>
+      <path d="M4 16H48V37C48 38.7 46.7 40 45 40H7C5.3 40 4 38.7 4 37V16Z"
+            fill="${c}"/>
+    </svg>
+    <span class="flabel">${esc(folder.name)}</span>`;
+
+  // dblclick → open
+  el.addEventListener('dblclick', e => { e.stopPropagation(); openFolder(folder); });
+  // single-click → select (Ctrl/Cmd para multi-selección)
+  el.addEventListener('click', e => { 
+    e.stopPropagation(); 
+    const multiSelect = e.ctrlKey || e.metaKey || e.shiftKey;
+    selectIcon(el, multiSelect); 
+  });
+  // right-click
+  el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); showFolderCtx(e, folder); });
+
+  // drag icon on desktop (coordenadas relativas al canvas, compensando scroll)
+  el.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    const desk = document.getElementById('desktop');
+    // anchor = distancia del puntero al origen del ícono, en coords de canvas
+    const anchorX = e.clientX + desk.scrollLeft - el.offsetLeft;
+    const anchorY = e.clientY + desk.scrollTop  - el.offsetTop;
+    let moved = false;
+    const mm = ev => {
+      moved = true;
+      el.style.left = Math.max(0, ev.clientX + desk.scrollLeft - anchorX) + 'px';
+      el.style.top  = Math.max(0, ev.clientY + desk.scrollTop  - anchorY) + 'px';
+    };
+    const mu = () => {
+      document.removeEventListener('mousemove', mm);
+      document.removeEventListener('mouseup', mu);
+      if (moved) {
+        DB.positions[folder.id] = { x: parseInt(el.style.left), y: parseInt(el.style.top) };
+        persist();
+      }
+    };
+    document.addEventListener('mousemove', mm);
+    document.addEventListener('mouseup', mu);
+  });
+
+  return el;
+}
+
+function selectIcon(el, multiSelect = false) {
+  if (!multiSelect) {
+    document.querySelectorAll('.folder-icon').forEach(e => e.classList.remove('sel'));
+  }
+  el.classList.toggle('sel');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  WINDOW ENGINE
+// ═══════════════════════════════════════════════════════════
+function createWindow({ id, icon, title, w, h, bodyEl }) {
+  if (WINS[id]) { focusWin(id); restoreWin(id); return WINS[id].el; }
+
+  const desk  = document.getElementById('desktop');   // para medir viewport
+  const layer = document.getElementById('win-layer'); // donde se montan ventanas
+  const dw    = desk.clientWidth, dh = desk.clientHeight;
+  const left  = Math.max(0, (dw - w) / 2);
+  const top   = Math.max(0, (dh - h) / 2);
+
+  const win = document.createElement('div');
+  win.className = 'window focused';
+  win.id = 'win-' + id;
+  win.style.cssText = `left:${left}px;top:${top}px;width:${w}px;height:${h}px;z-index:${++Z}`;
+
+  // titlebar
+  const tb = document.createElement('div');
+  tb.className = 'win-titlebar';
+  tb.innerHTML = `
+    <span class="win-icon">${icon}</span>
+    <span class="win-title">${esc(title)}</span>
+    <div class="win-controls">
+      <button class="wbtn wbtn-min" title="Minimizar">&#9135;</button>
+      <button class="wbtn wbtn-max" title="Maximizar">&#9634;</button>
+      <button class="wbtn wbtn-cls" title="Cerrar">&#10005;</button>
+    </div>`;
+
+  // body
+  const body = document.createElement('div');
+  body.className = 'win-body';
+  body.appendChild(bodyEl);
+
+  // resize handle
+  const rh = document.createElement('div');
+  rh.className = 'win-resize';
+
+  win.appendChild(tb);
+  win.appendChild(body);
+  win.appendChild(rh);
+  layer.appendChild(win);
+
+  const wobj = { el: win, minimized: false, savedState: null };
+  WINS[id] = wobj;
+
+  // ---- events ----
+  win.addEventListener('mousedown', () => focusWin(id));
+
+  // drag
+  tb.addEventListener('mousedown', e => {
+    if (e.target.closest('.win-controls')) return;
+    if (win.classList.contains('maximized')) return;
+    e.preventDefault();
+    const bx = e.clientX - win.offsetLeft, by = e.clientY - win.offsetTop;
+    const mm = ev => {
+      const dRect = desk.getBoundingClientRect();
+      win.style.left = Math.max(-win.offsetWidth + 80, Math.min(dRect.width  - 80, ev.clientX - bx)) + 'px';
+      win.style.top  = Math.max(0,                    Math.min(dRect.height - 40, ev.clientY - by)) + 'px';
+    };
+    const mu = () => { document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); };
+    document.addEventListener('mousemove', mm);
+    document.addEventListener('mouseup', mu);
+  });
+
+  // dblclick titlebar → maximize
+  tb.addEventListener('dblclick', () => toggleMax(id));
+
+  // resize
+  rh.addEventListener('mousedown', e => {
+    e.preventDefault(); e.stopPropagation();
+    if (win.classList.contains('maximized')) return;
+    const sx = e.clientX, sy = e.clientY, sw = win.offsetWidth, sh = win.offsetHeight;
+    const mm = ev => {
+      win.style.width  = Math.max(280, sw + ev.clientX - sx) + 'px';
+      win.style.height = Math.max(180, sh + ev.clientY - sy) + 'px';
+    };
+    const mu = () => { document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); };
+    document.addEventListener('mousemove', mm);
+    document.addEventListener('mouseup', mu);
+  });
+
+  // buttons
+  tb.querySelector('.wbtn-min').addEventListener('click', e => { e.stopPropagation(); minimizeWin(id); });
+  tb.querySelector('.wbtn-max').addEventListener('click', e => { e.stopPropagation(); toggleMax(id); });
+  tb.querySelector('.wbtn-cls').addEventListener('click', e => { e.stopPropagation(); closeWin(id); });
+
+  addTbBtn(id, icon, title);
+  focusWin(id);
+  return win;
+}
+
+function focusWin(id) {
+  Object.keys(WINS).forEach(k => {
+    WINS[k].el.classList.remove('focused');
+    const b = document.getElementById('tb-' + k);
+    if (b) b.classList.remove('active');
+  });
+  const w = WINS[id]; if (!w) return;
+  w.el.style.zIndex = ++Z;
+  w.el.classList.add('focused');
+  const b = document.getElementById('tb-' + id);
+  if (b) b.classList.add('active');
+}
+
+function minimizeWin(id) {
+  const w = WINS[id]; if (!w) return;
+  w.minimized = true;
+  w.el.style.display = 'none';
+  const b = document.getElementById('tb-' + id);
+  if (b) { b.classList.remove('active'); b.classList.add('minim'); }
+}
+
+function restoreWin(id) {
+  const w = WINS[id]; if (!w) return;
+  w.minimized = false;
+  w.el.style.display = 'flex';
+  const b = document.getElementById('tb-' + id);
+  if (b) { b.classList.remove('minim'); }
+  focusWin(id);
+}
+
+function toggleMax(id) {
+  const w = WINS[id]; if (!w) return;
+  const el = w.el;
+  if (el.classList.contains('maximized')) {
+    el.classList.remove('maximized');
+    if (w.savedState) {
+      el.style.left   = w.savedState.left;
+      el.style.top    = w.savedState.top;
+      el.style.width  = w.savedState.width;
+      el.style.height = w.savedState.height;
+    }
+    el.querySelector('.wbtn-max').innerHTML = '&#9634;';
+  } else {
+    w.savedState = { left: el.style.left, top: el.style.top, width: el.style.width, height: el.style.height };
+    el.classList.add('maximized');
+    el.querySelector('.wbtn-max').innerHTML = '&#10697;';
+  }
+}
+
+function closeWin(id) {
+  const w = WINS[id]; if (!w) return;
+  w.el.remove();
+  delete WINS[id];
+  const b = document.getElementById('tb-' + id);
+  if (b) b.remove();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  TASKBAR BUTTON
+// ═══════════════════════════════════════════════════════════
+function addTbBtn(id, icon, title) {
+  const bar = document.getElementById('taskbar');
+  const btn = document.createElement('button');
+  btn.className = 'tb-btn active';
+  btn.id = 'tb-' + id;
+  const lbl = title.length > 18 ? title.substring(0, 18) + '…' : title;
+  btn.innerHTML = `<span>${icon}</span><span class="tb-lbl">${esc(lbl)}</span>`;
+
+  btn.addEventListener('click', () => {
+    const w = WINS[id]; if (!w) return;
+    if (w.minimized)                         restoreWin(id);
+    else if (w.el.classList.contains('focused')) minimizeWin(id);
+    else                                      restoreWin(id);
+  });
+  // insert before clock
+  bar.insertBefore(btn, document.getElementById('tb-clock'));
+}
+
+// ═══════════════════════════════════════════════════════════
+//  OPEN FOLDER WINDOW
+// ═══════════════════════════════════════════════════════════
+function openFolder(folder) {
+  const body = document.createElement('div');
+  body.className = 'folder-body';
+  body.id = 'fbody-' + folder.id;
+  renderLinks(body, folder);
+
+  const win = createWindow({
+    id: 'folder-' + folder.id,
+    icon: '📁',
+    title: folder.name,
+    w: 500, h: 360,
+    bodyEl: body
+  });
+  if (win) win.dataset.fid = folder.id;
+}
+
+function openMultipleFolders(folders) {
+  folders.forEach((folder, idx) => {
+    setTimeout(() => openFolder(folder), idx * 100);
+  });
+}
+
+function renderLinks(container, folder) {
+  container.innerHTML = '';
+  (folder.links || []).forEach(link => {
+    const item = document.createElement('div');
+    item.className = 'link-item';
+    const embed = link.type !== 'external';
+    const iconBg = embed ? 'rgba(99,179,255,.15)' : 'rgba(255,140,50,.15)';
+    const iconCl = embed ? '#63b3ff' : '#ff8c32';
+    const ico    = embed ? '🖥️' : '🔗';
+    item.innerHTML = `
+      <div class="link-icon" style="background:${iconBg};color:${iconCl}">${ico}</div>
+      <span class="link-label">${esc(link.name)}</span>`;
+    item.addEventListener('click',       () => openLink(link));
+    item.addEventListener('contextmenu', e  => { e.preventDefault(); e.stopPropagation(); showLinkCtx(e, link, folder); });
+    container.appendChild(item);
+  });
+
+  // "add" button
+  const add = document.createElement('div');
+  add.className = 'add-link';
+  add.innerHTML = '<span class="plus">+</span><span class="addlbl">Agregar</span>';
+  add.addEventListener('click', () => showAddLinkModal(folder));
+  container.appendChild(add);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  OPEN LINK (embed or external)
+// ═══════════════════════════════════════════════════════════
+function openLink(link) {
+  if (link.type === 'external') { window.open(link.url, '_blank'); return; }
+
+  const winId = 'link-' + link.id;
+
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText = 'position:relative;width:100%;height:100%;';
+
+  const loading = document.createElement('div');
+  loading.className = 'iframe-loading';
+  loading.innerHTML = '<div class="spinner"></div> Cargando…';
+  wrapper.appendChild(loading);
+
+  const iframe = document.createElement('iframe');
+  iframe.src = link.url;
+  iframe.setAttribute('sandbox', 'allow-same-origin allow-scripts allow-forms allow-popups allow-presentation allow-pointer-lock');
+  iframe.setAttribute('allow', 'fullscreen; autoplay; clipboard-write');
+
+  iframe.addEventListener('load', () => {
+    loading.remove();
+    // Detect blocked content heuristically after a delay
+    setTimeout(() => {
+      try {
+        const doc = iframe.contentDocument;
+        if (!doc || !doc.body || doc.body.innerHTML === '') throw new Error();
+      } catch (_) {
+        // Cross-origin — we can't verify, leave as is
+      }
+    }, 2000);
+  });
+
+  iframe.addEventListener('error', () => {
+    loading.remove();
+    showIframeError(wrapper, link.url);
+  });
+
+  wrapper.appendChild(iframe);
+
+  const desk = document.getElementById('desktop');
+  const dw   = desk.clientWidth, dh = desk.clientHeight;
+
+  createWindow({
+    id:     winId,
+    icon:   '🌐',
+    title:  link.name,
+    w:      Math.round(Math.min(dw * .82, 1100)),
+    h:      Math.round(Math.min(dh * .85, 800)),
+    bodyEl: wrapper
+  });
+}
+
+function showIframeError(wrapper, url) {
+  wrapper.querySelector('iframe')?.remove();
+  const err = document.createElement('div');
+  err.className = 'iframe-err';
+  err.innerHTML = `
+    <span class="err-icon">⚠️</span>
+    <strong>No se pudo cargar la página</strong>
+    <span>El sitio no permite ser embebido (X-Frame-Options).</span>
+    <a href="${esc(url)}" target="_blank"
+       style="color:#63b3ff;text-decoration:none;border:1px solid #63b3ff;
+              padding:5px 14px;border-radius:7px;margin-top:4px;font-size:13px">
+      Abrir en nueva pestaña
+    </a>`;
+  wrapper.appendChild(err);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CONTEXT MENUS
+// ═══════════════════════════════════════════════════════════
+function onCtxGlobal(e) {
+  const onDesk = e.target === document.getElementById('desktop') ||
+                 (e.target.closest('#desktop') && !e.target.closest('.window') && !e.target.closest('.folder-icon'));
+  if (onDesk) { e.preventDefault(); showDesktopCtx(e); }
+}
+
+function showDesktopCtx(e) {
+  const selectedFolders = Array.from(document.querySelectorAll('.folder-icon.sel'))
+    .map(el => DB.folders.find(f => f.id === el.dataset.fid))
+    .filter(f => f);
+  
+  const menu = [
+    { label: '📁 Nueva Carpeta', fn: showNewFolderModal },
+    { label: '📓 Abrir Notas', fn: openNotebook }
+  ];
+  
+  if (selectedFolders.length > 0) {
+    menu.push({ sep: true });
+    if (selectedFolders.length === 1) {
+      menu.push({ label: '📂 Abrir Carpeta', fn: () => openFolder(selectedFolders[0]) });
+    } else {
+      menu.push({ label: `📂 Abrir ${selectedFolders.length} Carpetas`, fn: () => openMultipleFolders(selectedFolders) });
+    }
+    menu.push({ label: '❌ Deseleccionar Todo', fn: () => {
+      document.querySelectorAll('.folder-icon.sel').forEach(e => e.classList.remove('sel'));
+    }});
+  }
+  
+  menu.push({ sep: true });
+  menu.push({ label: '🔄 Recargar Escritorio', fn: () => { closeAllWins(); renderDesktop(); } });
+  
+  showCtx(e.clientX, e.clientY, menu);
+}
+
+function showFolderCtx(e, folder) {
+  showCtx(e.clientX, e.clientY, [
+    { label: '📂 Abrir',   fn: () => openFolder(folder) },
+    { sep: true },
+    { label: '✏️ Editar',   fn: () => showEditFolderModal(folder) },
+    { label: '🗑️ Eliminar', fn: () => deleteFolder(folder), danger: true }
+  ]);
+}
+
+function showLinkCtx(e, link, folder) {
+  showCtx(e.clientX, e.clientY, [
+    { label: '▶ Abrir',    fn: () => openLink(link) },
+    { sep: true },
+    { label: '✏️ Editar',   fn: () => showEditLinkModal(link, folder) },
+    { label: '🗑️ Eliminar', fn: () => deleteLink(link, folder), danger: true }
+  ]);
+}
+
+function showCtx(x, y, items) {
+  closeCtx();
+  const menu = document.createElement('div');
+  menu.className = 'ctxmenu';
+  menu.id = 'ctx-menu';
+
+  items.forEach(item => {
+    if (item.sep) {
+      const s = document.createElement('div'); s.className = 'ctx-sep'; menu.appendChild(s);
+    } else {
+      const el = document.createElement('div');
+      el.className = 'ctx-item' + (item.danger ? ' danger' : '');
+      el.textContent = item.label;
+      el.addEventListener('click', e => { e.stopPropagation(); closeCtx(); item.fn(); });
+      menu.appendChild(el);
+    }
+  });
+
+  document.body.appendChild(menu);
+  const r = menu.getBoundingClientRect();
+  if (x + r.width  > window.innerWidth)  x = window.innerWidth  - r.width  - 6;
+  if (y + r.height > window.innerHeight) y = window.innerHeight - r.height - 6;
+  menu.style.left = x + 'px';
+  menu.style.top  = y + 'px';
+  CTX_EL = menu;
+}
+
+function closeCtx() { if (CTX_EL) { CTX_EL.remove(); CTX_EL = null; } }
+
+function closeAllWins() { Object.keys(WINS).forEach(id => closeWin(id)); }
+
+// ═══════════════════════════════════════════════════════════
+//  MODALS (New/Edit Folder, Add/Edit Link)
+// ═══════════════════════════════════════════════════════════
+function showNewFolderModal() {
+  openModal('📁 Nueva Carpeta', [
+    { id: 'name',  label: 'Nombre',  type: 'text',  ph: 'Mi Carpeta' },
+    { id: 'color', label: 'Color',   type: 'color'  }
+  ], vals => {
+    if (!vals.name.trim()) return;
+    DB.folders.push({ id: 'f' + Date.now(), name: vals.name.trim(), color: vals.color || COLORS[0], links: [] });
+    persist(); renderDesktop();
+  });
+}
+
+function showEditFolderModal(folder) {
+  openModal('✏️ Editar Carpeta', [
+    { id: 'name',  label: 'Nombre', type: 'text',  val: folder.name },
+    { id: 'color', label: 'Color',  type: 'color', val: folder.color }
+  ], vals => {
+    if (!vals.name.trim()) return;
+    folder.name  = vals.name.trim();
+    folder.color = vals.color;
+    persist(); renderDesktop();
+    const w = WINS['folder-' + folder.id];
+    if (w) w.el.querySelector('.win-title').textContent = folder.name;
+  });
+}
+
+function showAddLinkModal(folder) {
+  openModal('🔗 Agregar Enlace', [
+    { id: 'name', label: 'Nombre',  type: 'text',   ph: 'Mi sitio' },
+    { id: 'url',  label: 'URL',     type: 'text',   ph: 'https://...' },
+    { id: 'type', label: 'Tipo',    type: 'select',
+      opts: [{ v: 'embed', l: '🖥️ Embebido (iframe)' }, { v: 'external', l: '🔗 Nueva pestaña' }] }
+  ], vals => {
+    if (!vals.name.trim() || !vals.url.trim()) return;
+    let url = vals.url.trim();
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (!folder.links) folder.links = [];
+    folder.links.push({ id: 'l' + Date.now(), name: vals.name.trim(), url, type: vals.type || 'embed' });
+    persist();
+    const c = document.getElementById('fbody-' + folder.id);
+    if (c) renderLinks(c, folder);
+  });
+}
+
+function showEditLinkModal(link, folder) {
+  openModal('✏️ Editar Enlace', [
+    { id: 'name', label: 'Nombre', type: 'text',   val: link.name },
+    { id: 'url',  label: 'URL',    type: 'text',   val: link.url },
+    { id: 'type', label: 'Tipo',   type: 'select', val: link.type,
+      opts: [{ v: 'embed', l: '🖥️ Embebido (iframe)' }, { v: 'external', l: '🔗 Nueva pestaña' }] }
+  ], vals => {
+    if (!vals.name.trim() || !vals.url.trim()) return;
+    link.name = vals.name.trim(); link.url = vals.url.trim(); link.type = vals.type;
+    persist();
+    const c = document.getElementById('fbody-' + folder.id);
+    if (c) renderLinks(c, folder);
+  });
+}
+
+/* Generic modal builder */
+function openModal(title, fields, onSave) {
+  const overlay = document.createElement('div');
+  overlay.className = 'overlay';
+
+  const modal = document.createElement('div');
+  modal.className = 'modal';
+
+  let selColor = COLORS[0];
+
+  let html = `<h2>${title}</h2>`;
+  fields.forEach(f => {
+    html += `<div class="fgroup"><label>${f.label}</label>`;
+    if (f.type === 'text') {
+      html += `<input type="text" id="mf-${f.id}" placeholder="${f.ph || ''}" value="${esc(f.val || '')}">`;
+    } else if (f.type === 'color') {
+      selColor = f.val || COLORS[0];
+      html += `<div class="cpicker" id="mf-${f.id}">`;
+      COLORS.forEach(c => html += `<div class="cpick${c === selColor ? ' chosen' : ''}" style="background:${c}" data-c="${c}"></div>`);
+      html += `</div>`;
+    } else if (f.type === 'select') {
+      html += `<select id="mf-${f.id}">`;
+      f.opts.forEach(o => html += `<option value="${o.v}"${o.v === f.val ? ' selected' : ''}>${o.l}</option>`);
+      html += `</select>`;
+    }
+    html += `</div>`;
+  });
+
+  html += `<div class="modal-btns">
+    <button class="btn btn-can" id="mbtn-can">Cancelar</button>
+    <button class="btn btn-ok"  id="mbtn-ok">Guardar</button>
+  </div>`;
+
+  modal.innerHTML = html;
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  // color picker
+  modal.querySelectorAll('.cpick').forEach(el => {
+    el.addEventListener('click', () => {
+      modal.querySelectorAll('.cpick').forEach(e => e.classList.remove('chosen'));
+      el.classList.add('chosen');
+      selColor = el.dataset.c;
+    });
+  });
+
+  const firstInput = modal.querySelector('input');
+  if (firstInput) { firstInput.focus(); firstInput.select(); }
+
+  const collect = () => {
+    const vals = {};
+    fields.forEach(f => {
+      if (f.type === 'color') vals[f.id] = selColor;
+      else { const el = modal.querySelector('#mf-' + f.id); vals[f.id] = el ? el.value : ''; }
+    });
+    return vals;
+  };
+
+  const submit = () => { overlay.remove(); onSave(collect()); };
+  const cancel = () => overlay.remove();
+
+  modal.querySelector('#mbtn-ok' ).addEventListener('click', submit);
+  modal.querySelector('#mbtn-can').addEventListener('click', cancel);
+  overlay.addEventListener('click', e => { if (e.target === overlay) cancel(); });
+  modal.querySelectorAll('input').forEach(el => {
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') cancel(); });
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  DATA CRUD
+// ═══════════════════════════════════════════════════════════
+function deleteFolder(folder) {
+  if (!confirm(`¿Eliminar la carpeta "${folder.name}" y todos sus enlaces?`)) return;
+  closeWin('folder-' + folder.id);
+  DB.folders = DB.folders.filter(f => f.id !== folder.id);
+  delete DB.positions[folder.id];
+  persist(); renderDesktop();
+}
+
+function deleteLink(link, folder) {
+  if (!confirm(`¿Eliminar el enlace "${link.name}"?`)) return;
+  closeWin('link-' + link.id);
+  folder.links = folder.links.filter(l => l.id !== link.id);
+  persist();
+  const c = document.getElementById('fbody-' + folder.id);
+  if (c) renderLinks(c, folder);
+}
+
+function persist() {
+  try {
+    // Guardamos el objeto DB como texto en el navegador del usuario
+    localStorage.setItem('miEscritorioDB', JSON.stringify(DB));
+  } catch (e) {
+    console.error('Error al guardar en localStorage:', e);
+    // Prevención por si el usuario navega en modo incógnito estricto o llena la memoria
+    if (e.name === 'QuotaExceededError' || e.name === 'SecurityError') {
+      alert('No se pudo guardar. Verifica que tu navegador permita almacenamiento local.');
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  SHIMEJI MASCOT (Correcciones de Geometría y Popó)
+// ═══════════════════════════════════════════════════════════
+let shimejiBehavior = {
+  x: window.innerWidth - 150,
+  y: window.innerHeight - 180, 
+  vx: 0,
+  vy: 0,
+  isDragging: false,
+  state: 'wheel', // 'wheel', 'walk', 'sleep', 'eat'
+  stateTimer: 0
+};
+
+function initShimeji() {
+  const shimeji = document.getElementById('shimeji');
+  const container = document.getElementById('mascot-container');
+  
+  updateShimejiBehavior(shimeji, container);
+  setInterval(() => updateShimejiBehavior(shimeji, container), 50);
+
+  // Drag
+  shimeji.addEventListener('mousedown', e => {
+    shimejiBehavior.isDragging = true;
+    const offsetX = e.clientX - shimeji.offsetLeft;
+    const offsetY = e.clientY - shimeji.offsetTop;
+    const mm = ev => {
+      shimejiBehavior.x = ev.clientX - offsetX;
+      shimejiBehavior.y = ev.clientY - offsetY;
+      shimeji.style.left = shimejiBehavior.x + 'px';
+      shimeji.style.top = shimejiBehavior.y + 'px';
+    };
+    const mu = () => {
+      shimejiBehavior.isDragging = false;
+      document.removeEventListener('mousemove', mm);
+      document.removeEventListener('mouseup', mu);
+    };
+    document.addEventListener('mousemove', mm);
+    document.addEventListener('mouseup', mu);
+  });
+}
+
+function updateShimejiBehavior(shimeji, container) {
+  if (shimejiBehavior.isDragging) return;
+  
+  shimejiBehavior.stateTimer -= 50;
+
+  // Cambiar de estado aleatoriamente cada cierto tiempo
+  if (shimejiBehavior.stateTimer <= 0) {
+    const states = ['wheel', 'walk', 'walk', 'sleep', 'eat'];
+    shimejiBehavior.state = states[Math.floor(Math.random() * states.length)];
+    shimejiBehavior.stateTimer = 4000 + Math.random() * 5000; // Dura entre 4 y 9 segundos
+    
+    // Limpiar clases CSS
+    container.className = 'wheel-and-hamster';
+
+    if (shimejiBehavior.state === 'walk') {
+      container.classList.add('is-walking');
+      shimejiBehavior.vx = (Math.random() > 0.5 ? 1 : -1) * (1 + Math.random() * 2.5);
+    } else if (shimejiBehavior.state === 'sleep') {
+      container.classList.add('is-sleeping');
+      shimejiBehavior.vx = 0;
+    } else if (shimejiBehavior.state === 'eat') {
+      container.classList.add('is-eating');
+      shimejiBehavior.vx = 0;
+      // Elegir fruta aleatoria
+      const fruits = ['🍉', '🍎', '🥕', '🍇', '🌻', '🍓'];
+      document.getElementById('mascot-fruit').textContent = fruits[Math.floor(Math.random() * fruits.length)];
+    } else {
+      // Wheel
+      shimejiBehavior.vx = 0; 
+    }
+  }
+  
+  // Movimiento en X si está caminando y dejar popó 💩
+  if (shimejiBehavior.state === 'walk') {
+    shimejiBehavior.x += shimejiBehavior.vx;
+    const maxX = window.innerWidth - 120;
+    
+    if (shimejiBehavior.x < 0) { shimejiBehavior.x = 0; shimejiBehavior.vx *= -1; }
+    if (shimejiBehavior.x > maxX) { shimejiBehavior.x = maxX; shimejiBehavior.vx *= -1; }
+
+    // Probabilidad de dejar un 💩
+    if (Math.random() < 0.02) {
+      const poop = document.createElement('div');
+      poop.textContent = '💩';
+      poop.style.position = 'fixed';
+     // Posicionar justo detrás del trasero, considerando la dirección
+      poop.style.left = (shimejiBehavior.x + (shimejiBehavior.vx > 0 ? -10 : 100)) + 'px'; 
+      // Bajar el popó exactamente al ras de la barra de tareas
+      poop.style.top = (shimejiBehavior.y + 155) + 'px'; 
+      poop.style.fontSize = '12px';
+      poop.style.zIndex = '94000'; // Detrás de la mascota pero sobre la barra
+      poop.style.transition = 'opacity 2s ease-in';
+      document.body.appendChild(poop);
+      
+      // Desaparece temporalmente
+      setTimeout(() => { poop.style.opacity = '0'; }, 4000);
+      setTimeout(() => { poop.remove(); }, 6000);
+    }
+  }
+
+  // Gravedad básica ajustada para subirlo un poquito más (de 176 a 180)
+  const maxY = window.innerHeight - 180; 
+  if (shimejiBehavior.y < maxY) {
+    shimejiBehavior.vy += 0.5;
+    shimejiBehavior.y += shimejiBehavior.vy;
+    if (shimejiBehavior.y >= maxY) {
+      shimejiBehavior.y = maxY;
+      shimejiBehavior.vy = 0;
+    }
+  }
+  
+  shimeji.style.left = shimejiBehavior.x + 'px';
+  shimeji.style.top = shimejiBehavior.y + 'px';
+  
+  // Girar según dirección
+  if (shimejiBehavior.vx !== 0 && shimejiBehavior.state === 'walk') {
+    shimeji.style.transform = shimejiBehavior.vx < 0 ? 'scaleX(1)' : 'scaleX(-1)';
+  } else if (shimejiBehavior.state === 'wheel') {
+    shimeji.style.transform = 'scaleX(1)';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  NOTEBOOK (Notes App Style)
+// ═══════════════════════════════════════════════════════════
+function openNotebook() {
+  const notebookId = 'notebook-main';
+  if (WINS[notebookId]) { focusWin(notebookId); restoreWin(notebookId); return; }
+
+  // Asegurarnos de que la estructura de notas exista
+  if (!DB.notes) DB.notes = {};
+  if (!DB.notes.pages) DB.notes.pages = [];
+
+  // Usamos la misma clase 'folder-body' para que tenga la cuadrícula con flexbox
+  const body = document.createElement('div');
+  body.className = 'folder-body';
+  body.id = 'notebook-body';
+  renderNotes(body);
+
+  createWindow({
+    id: notebookId,
+    icon: '📓',
+    title: 'Mis Notas',
+    w: 500,
+    h: 360,
+    bodyEl: body
+  });
+}
+
+function renderNotes(container) {
+  container.innerHTML = '';
+  
+  DB.notes.pages.forEach(page => {
+    const item = document.createElement('div');
+    item.className = 'link-item'; // Reutilizamos el estilo de los íconos
+    item.innerHTML = `
+      <div class="link-icon" style="background:rgba(255,183,77,.15);color:#ffb74d">📝</div>
+      <span class="link-label">${esc(page.title)}</span>`;
+    
+    // Doble clic o clic simple para abrir la nota
+    item.addEventListener('click', () => openNote(page.id));
+    
+    // Clic derecho para opciones (eliminar)
+    item.addEventListener('contextmenu', e => {
+      e.preventDefault(); e.stopPropagation();
+      showNoteCtx(e, page);
+    });
+    
+    container.appendChild(item);
+  });
+
+  // Botón "Agregar Nota" (Reutiliza el estilo .add-link)
+  const add = document.createElement('div');
+  add.className = 'add-link';
+  add.innerHTML = '<span class="plus">+</span><span class="addlbl">Nueva Nota</span>';
+  add.addEventListener('click', showAddNoteModal);
+  container.appendChild(add);
+}
+
+function showAddNoteModal() {
+  // Reutilizamos el sistema de modales
+  openModal('📝 Nueva Nota', [
+    { id: 'title', label: 'Título de la nota', type: 'text', ph: 'Ej: Ideas para el capítulo 1' }
+  ], vals => {
+    if (!vals.title.trim()) return;
+    const newId = 'p' + Date.now();
+    DB.notes.pages.push({ id: newId, title: vals.title.trim(), content: '' });
+    persist();
+    const c = document.getElementById('notebook-body');
+    if (c) renderNotes(c);
+  });
+}
+
+function openNote(pageId) {
+  const page = DB.notes.pages.find(p => p.id === pageId);
+  if (!page) return;
+  
+  const winId = 'note-' + page.id;
+  // Si la nota ya está abierta, la enfocamos
+  if (WINS[winId]) { focusWin(winId); restoreWin(winId); return; }
+
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText = 'width:100%;height:100%;position:relative;';
+
+  const textarea = document.createElement('textarea');
+  textarea.style.cssText = `
+    position: absolute; width: 100%; height: 100%;
+    border: none; background: transparent; color: #e6edf3;
+    font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px;
+    padding: 16px; outline: none; resize: none; line-height: 1.5;
+  `;
+  textarea.value = page.content || '';
+  
+  // Guardado automático al escribir
+  textarea.addEventListener('input', () => {
+    page.content = textarea.value;
+    persist();
+  });
+
+  wrapper.appendChild(textarea);
+
+  createWindow({
+    id: winId,
+    icon: '📝',
+    title: page.title,
+    w: 420,
+    h: 380,
+    bodyEl: wrapper
+  });
+}
+
+function showNoteCtx(e, page) {
+  showCtx(e.clientX, e.clientY, [
+    { label: '▶ Abrir',    fn: () => openNote(page.id) },
+    { sep: true },
+    { label: '🗑️ Eliminar', fn: () => deleteNote(page.id), danger: true }
+  ]);
+}
+
+function deleteNote(pageId) {
+  const page = DB.notes.pages.find(p => p.id === pageId);
+  if (!confirm(`¿Seguro que quieres eliminar la nota "${page.title}"?`)) return;
+  
+  // Cerramos la ventana si estaba abierta
+  closeWin('note-' + pageId);
+  
+  DB.notes.pages = DB.notes.pages.filter(p => p.id !== pageId);
+  persist();
+  
+  // Actualizamos la vista principal de notas
+  const c = document.getElementById('notebook-body');
+  if (c) renderNotes(c);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════════════════════════
+function esc(s) {
+  return String(s||'')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  START
+// ═══════════════════════════════════════════════════════════
+init();
+</script>
+</body>
+</html>
